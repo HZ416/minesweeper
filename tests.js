@@ -54,6 +54,90 @@
     equal(game.getCell(2, 2).adjacent, 0, "far corner adjacency");
   });
 
+  test("toggles flags without exceeding the mine count", () => {
+    const game = new api.MinefieldGame(
+      { rows: 2, cols: 2, mines: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(1, 1);
+    assert(game.toggleFlag(0, 1), "first flag should be placed");
+    equal(game.remainingMines, 0, "remaining mine count");
+    assert(!game.toggleFlag(1, 0), "second flag should be rejected at the limit");
+    assert(game.toggleFlag(0, 1), "existing flag should be removable");
+    assert(game.toggleFlag(1, 0), "a new flag should be allowed after removal");
+  });
+
+  test("reveals a zero region with a queue and completes a win", () => {
+    const game = new api.MinefieldGame(
+      { rows: 3, cols: 3, mines: 1 },
+      { fixedMines: [0] }
+    );
+    game.reveal(2, 2);
+    equal(game.status, "won", "game status");
+    equal(game.revealedSafeCount, 8, "revealed safe cells");
+    assert(game.getCell(0, 0).flagged, "remaining mine should be auto-flagged");
+  });
+
+  test("chords a revealed number only when surrounding flags match", () => {
+    const game = new api.MinefieldGame(
+      { rows: 3, cols: 3, mines: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(2, 2);
+    game.reveal(1, 1);
+    assert(!game.reveal(1, 1), "chord without a matching flag should not change state");
+    game.toggleFlag(0, 0);
+    assert(game.reveal(1, 1), "matching flag should trigger chord reveal");
+    equal(game.status, "won", "chord should complete the board");
+  });
+
+  test("revealing a mine loses and locks the board", () => {
+    const game = new api.MinefieldGame(
+      { rows: 2, cols: 2, mines: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(1, 1);
+    assert(game.reveal(0, 0), "mine reveal should change state");
+    equal(game.status, "lost", "game status");
+    assert(game.getCell(0, 0).exploded, "clicked mine should be marked exploded");
+    assert(!game.toggleFlag(0, 1), "terminal board must reject flags");
+  });
+
+  test("revealing every safe cell wins", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 2, mines: 1 },
+      { fixedMines: [0] }
+    );
+    assert(game.reveal(0, 1), "safe cell should reveal");
+    equal(game.status, "won", "game status");
+  });
+
+  test("ignores invalid coordinates without mutating state", () => {
+    const game = new api.MinefieldGame(api.PRESETS.beginner);
+    assert(!game.reveal(-1, 0), "negative row should be ignored");
+    assert(!game.toggleFlag(99, 99), "out-of-range flag should be ignored");
+    equal(game.status, "ready", "game status");
+    equal(game.flagCount, 0, "flag count");
+  });
+
+  test("reset removes every previous-game state value", () => {
+    const game = new api.MinefieldGame(
+      { rows: 2, cols: 2, mines: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(1, 1);
+    game.toggleFlag(0, 0);
+    game.reset();
+    equal(game.status, "ready", "reset status");
+    equal(game.flagCount, 0, "reset flags");
+    equal(game.revealedSafeCount, 0, "reset revealed count");
+    assert(!game.armed, "reset board should not be armed");
+    assert(
+      game.cells.every((cell) => !cell.mine && !cell.flagged && !cell.revealed),
+      "reset cells should be clean"
+    );
+  });
+
   function report() {
     const failed = results.filter((result) => !result.passed);
     const lines = results.map((result) =>
