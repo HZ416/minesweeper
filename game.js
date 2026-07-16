@@ -237,5 +237,185 @@
     }
   }
 
-  global.Minesweeper = { PRESETS, MinefieldGame };
+  function formatTime(seconds) {
+    const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainder = safeSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+  }
+
+  function describeCell(cell, status) {
+    if (status === "lost" && cell.flagged && !cell.mine) {
+      return {
+        text: "×",
+        classes: ["revealed", "wrong-flag"],
+        label: "错误旗帜"
+      };
+    }
+    if (cell.flagged) {
+      return { text: "⚑", classes: ["flagged"], label: "已插旗" };
+    }
+    if (!cell.revealed) {
+      return { text: "", classes: ["hidden"], label: "未翻开" };
+    }
+    if (cell.mine) {
+      return {
+        text: "✹",
+        classes: ["revealed", "mine", ...(cell.exploded ? ["exploded"] : [])],
+        label: cell.exploded ? "引爆的地雷" : "地雷"
+      };
+    }
+    return {
+      text: cell.adjacent === 0 ? "" : String(cell.adjacent),
+      classes: ["revealed", `number-${cell.adjacent}`],
+      label: cell.adjacent === 0 ? "空白" : `周围有 ${cell.adjacent} 颗地雷`
+    };
+  }
+
+  function createClock({ now, setIntervalFn, clearIntervalFn, onTick }) {
+    let timerId = null;
+    let startedAt = 0;
+
+    function stop() {
+      if (timerId !== null) {
+        onTick(Math.floor((now() - startedAt) / 1000));
+        clearIntervalFn(timerId);
+      }
+      timerId = null;
+    }
+
+    return {
+      start() {
+        stop();
+        startedAt = now();
+        timerId = setIntervalFn(
+          () => onTick(Math.floor((now() - startedAt) / 1000)),
+          250
+        );
+      },
+      stop,
+      reset() {
+        stop();
+        startedAt = 0;
+        onTick(0);
+      },
+      get running() {
+        return timerId !== null;
+      }
+    };
+  }
+
+  function initUI() {
+    const board = document.querySelector("#board");
+    if (!board) return;
+
+    const mineCount = document.querySelector("#mine-count");
+    const timer = document.querySelector("#timer");
+    const restart = document.querySelector("#restart");
+    const statusText = document.querySelector("#status-text");
+    const shell = document.querySelector("#game-shell");
+    const difficultyButtons = [...document.querySelectorAll("[data-difficulty]")];
+    let difficulty = "beginner";
+    let game;
+
+    const clock = createClock({
+      now: () => Date.now(),
+      setIntervalFn: (fn, delay) => window.setInterval(fn, delay),
+      clearIntervalFn: (id) => window.clearInterval(id),
+      onTick: (seconds) => {
+        timer.textContent = formatTime(seconds);
+      }
+    });
+
+    function statusCopy() {
+      if (game.status === "won") return "雷区已清空，漂亮！";
+      if (game.status === "lost") return "触雷了，再来一局。";
+      if (game.status === "playing") return "保持冷静，继续排查。";
+      return "点击任意格开始";
+    }
+
+    function render() {
+      mineCount.textContent = String(game.remainingMines).padStart(2, "0");
+      statusText.textContent = statusCopy();
+      restart.textContent = game.status === "won"
+        ? "🤩"
+        : game.status === "lost" ? "😵" : "😎";
+      shell.dataset.state = game.status;
+      board.style.setProperty("--columns", game.config.cols);
+      board.dataset.difficulty = difficulty;
+
+      difficultyButtons.forEach((button) => {
+        const active = button.dataset.difficulty === difficulty;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+
+      board.innerHTML = game.cells.map((cell, index) => {
+        const { row, col } = game.fromIndex(index);
+        const view = describeCell(cell, game.status);
+        const classes = view.classes.join(" ");
+        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}" role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}">${view.text}</button>`;
+      }).join("");
+    }
+
+    function finishAction() {
+      if (game.status === "won" || game.status === "lost") {
+        clock.stop();
+      }
+      render();
+    }
+
+    function newGame(nextDifficulty = difficulty) {
+      clock.reset();
+      difficulty = nextDifficulty;
+      game = new MinefieldGame(PRESETS[difficulty]);
+      render();
+    }
+
+    board.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-cell]");
+      if (!target || !board.contains(target)) return;
+
+      const row = Number(target.dataset.row);
+      const col = Number(target.dataset.col);
+      const wasReady = game.status === "ready";
+      const changed = game.reveal(row, col);
+      if (changed && wasReady && game.status !== "ready") clock.start();
+      if (changed) finishAction();
+    });
+
+    board.addEventListener("contextmenu", (event) => {
+      const target = event.target.closest("[data-cell]");
+      if (!target || !board.contains(target)) return;
+
+      event.preventDefault();
+      const row = Number(target.dataset.row);
+      const col = Number(target.dataset.col);
+      if (game.toggleFlag(row, col)) render();
+    });
+
+    restart.addEventListener("click", () => newGame());
+    difficultyButtons.forEach((button) => {
+      button.addEventListener("click", () => newGame(button.dataset.difficulty));
+    });
+
+    newGame();
+  }
+
+  global.Minesweeper = {
+    PRESETS,
+    MinefieldGame,
+    formatTime,
+    describeCell,
+    createClock,
+    initUI
+  };
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initUI);
+    } else {
+      initUI();
+    }
+  }
 })(globalThis);

@@ -138,6 +138,69 @@
     );
   });
 
+  test("formats elapsed seconds as MM:SS", () => {
+    equal(api.formatTime(0), "00:00", "zero seconds");
+    equal(api.formatTime(61), "01:01", "one minute and one second");
+    equal(api.formatTime(3600), "60:00", "sixty minutes");
+  });
+
+  test("describes hidden, numbered, exploded, and wrong-flag cells", () => {
+    equal(
+      api.describeCell(
+        { revealed: false, flagged: false, mine: false, exploded: false, adjacent: 0 },
+        "playing"
+      ).label,
+      "未翻开",
+      "hidden label"
+    );
+    equal(
+      api.describeCell(
+        { revealed: true, flagged: false, mine: false, exploded: false, adjacent: 3 },
+        "playing"
+      ).text,
+      "3",
+      "number text"
+    );
+    assert(
+      api.describeCell(
+        { revealed: true, flagged: false, mine: true, exploded: true, adjacent: 0 },
+        "lost"
+      ).classes.includes("exploded"),
+      "exploded class"
+    );
+    assert(
+      api.describeCell(
+        { revealed: false, flagged: true, mine: false, exploded: false, adjacent: 0 },
+        "lost"
+      ).classes.includes("wrong-flag"),
+      "wrong flag class"
+    );
+  });
+
+  test("starts, stops, and resets one injected timer", () => {
+    let now = 1000;
+    let scheduledTick;
+    const cleared = [];
+    const ticks = [];
+    const clock = api.createClock({
+      now: () => now,
+      setIntervalFn: (fn) => {
+        scheduledTick = fn;
+        return 7;
+      },
+      clearIntervalFn: (id) => cleared.push(id),
+      onTick: (seconds) => ticks.push(seconds)
+    });
+    clock.start();
+    now = 4500;
+    scheduledTick();
+    equal(ticks[ticks.length - 1], 3, "elapsed clock seconds");
+    clock.reset();
+    equal(cleared[0], 7, "cleared timer id");
+    equal(ticks[ticks.length - 1], 0, "reset clock display");
+    assert(!clock.running, "clock should not run after reset");
+  });
+
   function report() {
     const failed = results.filter((result) => !result.passed);
     const lines = results.map((result) =>

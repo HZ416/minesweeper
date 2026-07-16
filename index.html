@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>霓虹扫雷</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="game-shell" id="game-shell">
+    <header class="hero">
+      <p class="eyebrow">NEON MINEFIELD</p>
+      <h1>霓虹扫雷</h1>
+      <p class="subtitle">判断数字，标记危险，清空整片雷区。</p>
+    </header>
+
+    <nav class="difficulty-picker" aria-label="选择难度">
+      <button type="button" data-difficulty="beginner">
+        初级 <small>9×9 · 10雷</small>
+      </button>
+      <button type="button" data-difficulty="intermediate">
+        中级 <small>16×16 · 40雷</small>
+      </button>
+      <button type="button" data-difficulty="expert">
+        高级 <small>30×16 · 99雷</small>
+      </button>
+    </nav>
+
+    <section class="console" aria-label="游戏状态">
+      <div class="counter">
+        <span>剩余地雷</span>
+        <strong id="mine-count">10</strong>
+      </div>
+      <button class="restart" id="restart" type="button" aria-label="重新开始">😎</button>
+      <div class="counter">
+        <span>用时</span>
+        <strong id="timer">00:00</strong>
+      </div>
+    </section>
+
+    <p class="status" id="status-text" aria-live="polite">点击任意格开始</p>
+    <div class="board-viewport">
+      <div class="board" id="board" role="grid" aria-label="扫雷棋盘"></div>
+    </div>
+    <p class="help">
+      <span>左键：翻开</span>
+      <span>右键：插旗</span>
+      <span>数字格：快速展开</span>
+    </p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
