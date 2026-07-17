@@ -481,10 +481,8 @@
     return null;
   }
 
-  function renderRecordPanel({ panel, title, list, empty }, difficulty, records, visible) {
-    panel.hidden = !visible;
-    if (!visible) return;
-
+  function renderRecordPanel({ panel, title, list, empty }, difficulty, records) {
+    panel.hidden = false;
     const view = describeRecords(difficulty, records);
     title.textContent = view.title;
     list.replaceChildren();
@@ -502,6 +500,26 @@
     const hasRecords = view.times.length > 0;
     list.hidden = !hasRecords;
     empty.hidden = hasRecords;
+  }
+
+  function renderToolPanel(elements, game, picker) {
+    const totalRevives = game.config.revives;
+    const dieAllowed = game.status === "ready" || game.status === "playing";
+    elements.reviveCount.textContent = `${game.remainingRevives} / ${totalRevives}`;
+    elements.reviveCopy.textContent = totalRevives === 0
+      ? "此难度无复活"
+      : `每次复活回退 ${REVIVE_ROLLBACK_STEPS} 步`;
+    elements.reviveActions.hidden = game.status !== "revive-pending";
+    elements.diceSelect.disabled = !dieAllowed;
+    elements.diceRoll.disabled = !dieAllowed || !picker.canRoll;
+    elements.diceExit.disabled = !picker.active;
+    elements.diceSelect.textContent = picker.active ? "重新选择" : "选择候选";
+    elements.diceCopy.textContent = picker.active
+      ? `已选择 ${picker.selected.length} / 6 格`
+      : "选择 2～6 个隐藏格";
+    elements.diceResult.textContent = picker.resultPosition > 0
+      ? `骰子选中第 ${picker.resultPosition} 格，仅供决策`
+      : picker.active ? "等待摇骰" : "尚未选择";
   }
 
   function describeCell(cell, status) {
@@ -580,11 +598,31 @@
       list: document.querySelector("#records-list"),
       empty: document.querySelector("#records-empty")
     };
+    const reviveCount = document.querySelector("#revive-count");
+    const reviveCopy = document.querySelector("#revive-copy");
+    const reviveActions = document.querySelector("#revive-actions");
+    const useRevive = document.querySelector("#use-revive");
+    const declineRevive = document.querySelector("#decline-revive");
+    const diceSelect = document.querySelector("#dice-select");
+    const diceRoll = document.querySelector("#dice-roll");
+    const diceExit = document.querySelector("#dice-exit");
+    const diceCopy = document.querySelector("#dice-copy");
+    const diceResult = document.querySelector("#dice-result");
+    const toolElements = {
+      reviveCount,
+      reviveCopy,
+      reviveActions,
+      diceSelect,
+      diceRoll,
+      diceExit,
+      diceCopy,
+      diceResult
+    };
     const difficultyButtons = [...document.querySelectorAll("[data-difficulty]")];
     let difficulty = "beginner";
     let game;
     let elapsedSeconds = 0;
-    let terminalRecords = [];
+    let displayedRecords = [];
     let storage = null;
     try {
       storage = window.localStorage;
@@ -592,6 +630,7 @@
       storage = null;
     }
     const recordStore = createRecordStore(storage);
+    const picker = createCandidatePicker();
 
     const clock = createClock({
       now: () => Date.now(),
@@ -606,6 +645,7 @@
     function statusCopy() {
       if (game.status === "won") return "雷区已清空，漂亮！";
       if (game.status === "lost") return "触雷了，再来一局。";
+      if (game.status === "revive-pending") return "触雷！可回退 20 步继续。";
       if (game.status === "playing") return "保持冷静，继续排查。";
       return "点击任意格开始";
     }
@@ -615,7 +655,9 @@
       statusText.textContent = statusCopy();
       restart.textContent = game.status === "won"
         ? "🤩"
-        : game.status === "lost" ? "😵" : "😎";
+        : game.status === "lost"
+          ? "😵"
+          : game.status === "revive-pending" ? "😰" : "😎";
       shell.dataset.state = game.status;
       board.style.setProperty("--columns", game.config.cols);
       board.dataset.difficulty = difficulty;
@@ -626,20 +668,30 @@
         button.setAttribute("aria-pressed", String(active));
       });
 
+      const selected = picker.selected;
       board.innerHTML = game.cells.map((cell, index) => {
         const { row, col } = game.fromIndex(index);
         const view = describeCell(cell, game.status);
-        const classes = view.classes.join(" ");
-        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}" role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}">${view.text}</button>`;
+        const candidatePosition = selected.indexOf(index) + 1;
+        const classes = [
+          ...view.classes,
+          ...(candidatePosition > 0 ? ["dice-candidate"] : []),
+          ...(picker.result === index ? ["dice-picked"] : [])
+        ].join(" ");
+        const candidateAttribute = candidatePosition > 0
+          ? ` data-candidate-number="${candidatePosition}"`
+          : "";
+        const candidateLabel = candidatePosition > 0 ? `，候选 ${candidatePosition}` : "";
+        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}"${candidateAttribute} role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}${candidateLabel}">${view.text}</button>`;
       }).join("");
-      const terminal = game.status === "won" || game.status === "lost";
-      renderRecordPanel(recordElements, difficulty, terminalRecords, terminal);
+      renderRecordPanel(recordElements, difficulty, displayedRecords);
+      renderToolPanel(toolElements, game, picker);
     }
 
     function finishAction() {
       if (game.status === "won" || game.status === "lost") {
         clock.stop();
-        terminalRecords = resolveTerminalRecords(
+        displayedRecords = resolveTerminalRecords(
           recordStore,
           difficulty,
           game.status,
@@ -652,9 +704,10 @@
     function newGame(nextDifficulty = difficulty) {
       clock.reset();
       elapsedSeconds = 0;
-      terminalRecords = [];
+      picker.clear();
       difficulty = nextDifficulty;
       game = new MinefieldGame(PRESETS[difficulty]);
+      displayedRecords = recordStore.get(difficulty);
       render();
     }
 
@@ -664,10 +717,22 @@
 
       const row = Number(target.dataset.row);
       const col = Number(target.dataset.col);
+      if (picker.active) {
+        const cell = game.getCell(row, col);
+        if (isCandidateCell(cell)) {
+          picker.toggle(game.toIndex(row, col));
+          render();
+        }
+        return;
+      }
+
       const wasReady = game.status === "ready";
       const changed = game.reveal(row, col);
       if (changed && wasReady && game.status !== "ready") clock.start();
-      if (changed) finishAction();
+      if (changed) {
+        picker.clear();
+        finishAction();
+      }
     });
 
     board.addEventListener("contextmenu", (event) => {
@@ -675,14 +740,42 @@
       if (!target || !board.contains(target)) return;
 
       event.preventDefault();
+      if (picker.active) return;
       const row = Number(target.dataset.row);
       const col = Number(target.dataset.col);
-      if (game.toggleFlag(row, col)) render();
+      if (game.toggleFlag(row, col)) {
+        picker.clear();
+        render();
+      }
     });
 
     restart.addEventListener("click", () => newGame());
     difficultyButtons.forEach((button) => {
       button.addEventListener("click", () => newGame(button.dataset.difficulty));
+    });
+    diceSelect.addEventListener("click", () => {
+      picker.start();
+      render();
+    });
+    diceRoll.addEventListener("click", () => {
+      picker.roll();
+      render();
+    });
+    diceExit.addEventListener("click", () => {
+      picker.clear();
+      render();
+    });
+    useRevive.addEventListener("click", () => {
+      if (game.useRevive()) {
+        picker.clear();
+        render();
+      }
+    });
+    declineRevive.addEventListener("click", () => {
+      if (game.declineRevive()) {
+        picker.clear();
+        finishAction();
+      }
     });
 
     newGame();
@@ -700,6 +793,7 @@
     describeRecords,
     resolveTerminalRecords,
     renderRecordPanel,
+    renderToolPanel,
     isCandidateCell,
     pickRandomCandidate,
     createCandidatePicker,

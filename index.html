@@ -40,7 +40,7 @@
     </section>
 
     <p class="status" id="status-text" aria-live="polite">点击任意格开始</p>
-    <section class="records-panel" id="records-panel" aria-live="polite" aria-labelledby="records-title" hidden>
+    <section class="records-panel" id="records-panel" aria-live="polite" aria-labelledby="records-title">
       <div class="records-heading">
         <p class="records-eyebrow">LOCAL BEST</p>
         <h2 id="records-title">初级 · 成功前三记录</h2>
@@ -48,8 +48,34 @@
       <ol class="records-list" id="records-list"></ol>
       <p class="records-empty" id="records-empty">暂无成功记录</p>
     </section>
-    <div class="board-viewport">
-      <div class="board" id="board" role="grid" aria-label="扫雷棋盘"></div>
+    <div class="play-area" id="play-area">
+      <div class="board-viewport">
+        <div class="board" id="board" role="grid" aria-label="扫雷棋盘"></div>
+      </div>
+      <aside class="tool-rail" id="tool-rail" aria-label="游戏辅助工具">
+        <section class="tool-card revive-card" aria-labelledby="revive-title">
+          <p class="tool-eyebrow">SECOND CHANCE</p>
+          <h2 id="revive-title">复活机会</h2>
+          <strong class="tool-value" id="revive-count">0 / 0</strong>
+          <p class="tool-copy" id="revive-copy">此难度无复活</p>
+          <div class="revive-actions" id="revive-actions" hidden>
+            <p>回退 20 步并消耗 1 次机会</p>
+            <button class="tool-button primary" id="use-revive" type="button">使用复活</button>
+            <button class="tool-button danger" id="decline-revive" type="button">结束本局</button>
+          </div>
+        </section>
+        <section class="tool-card dice-card" aria-labelledby="dice-title">
+          <p class="tool-eyebrow">DECISION DIE</p>
+          <h2 id="dice-title">抉择骰子</h2>
+          <p class="tool-copy" id="dice-copy">选择 2～6 个隐藏格</p>
+          <p class="dice-result" id="dice-result" aria-live="polite">尚未选择</p>
+          <div class="tool-actions">
+            <button class="tool-button primary" id="dice-select" type="button">选择候选</button>
+            <button class="tool-button" id="dice-roll" type="button" disabled>摇骰子</button>
+            <button class="tool-button ghost" id="dice-exit" type="button" disabled>退出骰子</button>
+          </div>
+        </section>
+      </aside>
     </div>
     <p class="help">
       <span>左键：翻开</span>

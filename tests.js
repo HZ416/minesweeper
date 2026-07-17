@@ -403,23 +403,49 @@
   });
 
   if (typeof document !== "undefined") {
-    test("renders and hides the terminal record panel", () => {
+    test("always renders the current difficulty record panel", () => {
       const panel = document.createElement("section");
+      panel.hidden = true;
       const title = document.createElement("h2");
       const list = document.createElement("ol");
       const empty = document.createElement("p");
-      const elements = { panel, title, list, empty };
-      api.renderRecordPanel(elements, "beginner", [61, 3], true);
-      assert(!panel.hidden, "visible panel");
+      api.renderRecordPanel({ panel, title, list, empty }, "beginner", [61, 3]);
+      assert(!panel.hidden, "record panel remains visible");
       equal(title.textContent, "初级 · 成功前三记录", "rendered title");
       equal(list.children.length, 2, "rendered record rows");
-      equal(list.children[0].querySelector(".record-time").textContent, "00:03", "first record time");
-      assert(empty.hidden, "empty copy should be hidden");
-      api.renderRecordPanel(elements, "beginner", [], true);
-      assert(list.hidden, "empty record list should be hidden");
-      assert(!empty.hidden, "empty copy should be visible");
-      api.renderRecordPanel(elements, "beginner", [], false);
-      assert(panel.hidden, "hidden panel");
+      equal(list.children[0].querySelector(".record-time").textContent, "00:03", "first record");
+      assert(empty.hidden, "empty copy hidden with records");
+      api.renderRecordPanel({ panel, title, list, empty }, "expert", []);
+      equal(title.textContent, "高级 · 成功前三记录", "difficulty refresh");
+      assert(list.hidden, "empty list hidden");
+      assert(!empty.hidden, "empty copy visible");
+    });
+
+    test("renders revival and die tool states", () => {
+      const elements = {
+        reviveCount: document.createElement("strong"),
+        reviveCopy: document.createElement("p"),
+        reviveActions: document.createElement("div"),
+        diceSelect: document.createElement("button"),
+        diceRoll: document.createElement("button"),
+        diceExit: document.createElement("button"),
+        diceCopy: document.createElement("p"),
+        diceResult: document.createElement("p")
+      };
+      const picker = api.createCandidatePicker({ random: () => 0 });
+      picker.start();
+      picker.toggle(4);
+      picker.toggle(9);
+      picker.roll();
+      api.renderToolPanel(elements, {
+        config: { revives: 2 },
+        remainingRevives: 1,
+        status: "revive-pending"
+      }, picker);
+      equal(elements.reviveCount.textContent, "1 / 2", "revival counter");
+      assert(!elements.reviveActions.hidden, "revival actions visible");
+      assert(elements.diceSelect.disabled, "die disabled while pending");
+      equal(elements.diceResult.textContent, "骰子选中第 1 格，仅供决策", "die result");
     });
   }
 
@@ -556,6 +582,21 @@
       ].forEach((selector) => {
         assert(css.includes(selector), `missing selector ${selector}`);
       });
+    });
+
+    test("ships the revival and decision-die tool rail", () => {
+      const html = readFile("index.html");
+      const css = readFile("styles.css");
+      [
+        "play-area", "tool-rail", "revive-count", "revive-actions",
+        "use-revive", "decline-revive", "dice-select", "dice-roll",
+        "dice-exit", "dice-copy", "dice-result"
+      ].forEach((id) => assert(html.includes(`id="${id}"`), `missing #${id}`));
+      assert(!/id="records-panel"[^>]*hidden/.test(html), "records panel must be visible by default");
+      [
+        ".play-area", ".tool-rail", ".tool-card", ".revive-actions",
+        ".cell.dice-candidate", ".cell.dice-picked", '[data-state="revive-pending"]'
+      ].forEach((selector) => assert(css.includes(selector), `missing selector ${selector}`));
     });
 
     test("defines every neon game-state selector", () => {
