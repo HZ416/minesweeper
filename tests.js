@@ -201,6 +201,38 @@
     assert(!clock.running, "clock should not run after reset");
   });
 
+  if (typeof readFile === "function") {
+    test("ships a fully local three-file application", () => {
+      const html = readFile("index.html");
+      const css = readFile("styles.css");
+      assert(html.includes('href="styles.css"'), "local stylesheet reference");
+      assert(html.includes('src="game.js"'), "local script reference");
+      assert(!/https?:\/\//.test(html + css), "application assets must not use the network");
+      ["board", "mine-count", "timer", "restart", "status-text"].forEach((id) => {
+        assert(html.includes(`id="${id}"`), `missing #${id}`);
+      });
+    });
+
+    test("defines every neon game-state selector", () => {
+      const css = readFile("styles.css");
+      [
+        ".cell.hidden",
+        ".cell.revealed",
+        ".cell.flagged",
+        ".cell.mine",
+        ".cell.exploded",
+        ".cell.wrong-flag",
+        '[data-state="won"]',
+        '[data-state="lost"]'
+      ].forEach((selector) => {
+        assert(css.includes(selector), `missing selector ${selector}`);
+      });
+      ["--violet", "--cyan", "--pink", "--columns"].forEach((token) => {
+        assert(css.includes(token), `missing visual token ${token}`);
+      });
+    });
+  }
+
   function report() {
     const failed = results.filter((result) => !result.passed);
     const lines = results.map((result) =>
