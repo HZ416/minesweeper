@@ -7,6 +7,85 @@
     expert: Object.freeze({ rows: 16, cols: 30, mines: 99 })
   });
 
+  const DIFFICULTIES = Object.freeze(Object.keys(PRESETS));
+  const RECORDS_STORAGE_KEY = "neon-minesweeper.records.v1";
+
+  function createEmptyRecords() {
+    return {
+      beginner: [],
+      intermediate: [],
+      expert: []
+    };
+  }
+
+  function normalizeRecords(value) {
+    const normalized = createEmptyRecords();
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return normalized;
+    }
+
+    DIFFICULTIES.forEach((difficulty) => {
+      const values = Array.isArray(value[difficulty]) ? value[difficulty] : [];
+      normalized[difficulty] = values
+        .filter((seconds) => Number.isInteger(seconds) && seconds >= 0)
+        .sort((left, right) => left - right)
+        .slice(0, 3);
+    });
+    return normalized;
+  }
+
+  function addRecord(records, difficulty, seconds) {
+    const updated = normalizeRecords(records);
+    if (!DIFFICULTIES.includes(difficulty)
+        || !Number.isInteger(seconds)
+        || seconds < 0) {
+      return updated;
+    }
+    updated[difficulty] = [...updated[difficulty], seconds]
+      .sort((left, right) => left - right)
+      .slice(0, 3);
+    return updated;
+  }
+
+  function createRecordStore(storage, key = RECORDS_STORAGE_KEY) {
+    let records = createEmptyRecords();
+    let loaded = false;
+
+    function ensureLoaded() {
+      if (loaded) return;
+      loaded = true;
+      try {
+        const serialized = storage && storage.getItem(key);
+        if (typeof serialized === "string") {
+          records = normalizeRecords(JSON.parse(serialized));
+        }
+      } catch (error) {
+        records = createEmptyRecords();
+      }
+    }
+
+    function get(difficulty) {
+      ensureLoaded();
+      const values = records[difficulty];
+      return Array.isArray(values) ? [...values] : [];
+    }
+
+    function record(difficulty, seconds) {
+      ensureLoaded();
+      records = addRecord(records, difficulty, seconds);
+      try {
+        if (storage && typeof storage.setItem === "function") {
+          storage.setItem(key, JSON.stringify(records));
+        }
+      } catch (error) {
+        // Keep the updated in-memory snapshot when persistence is unavailable.
+      }
+      return get(difficulty);
+    }
+
+    return { get, record };
+  }
+
   function createCell() {
     return {
       mine: false,
@@ -404,7 +483,11 @@
 
   global.Minesweeper = {
     PRESETS,
+    RECORDS_STORAGE_KEY,
     MinefieldGame,
+    normalizeRecords,
+    addRecord,
+    createRecordStore,
     formatTime,
     describeCell,
     createClock,

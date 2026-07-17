@@ -138,6 +138,70 @@
     );
   });
 
+  test("normalizes record data into valid sorted top-three lists", () => {
+    const normalized = api.normalizeRecords({
+      beginner: [58, -1, 42, 58, 3.5, Infinity, "20", 19],
+      intermediate: "invalid",
+      expert: [300, 200, 100, 50],
+      custom: [1]
+    });
+    equal(JSON.stringify(normalized.beginner), JSON.stringify([19, 42, 58]), "beginner records");
+    equal(JSON.stringify(normalized.intermediate), JSON.stringify([]), "intermediate records");
+    equal(JSON.stringify(normalized.expert), JSON.stringify([50, 100, 200]), "expert records");
+    assert(!Object.prototype.hasOwnProperty.call(normalized, "custom"), "unknown difficulty should be ignored");
+  });
+
+  test("keeps duplicate success times as independent records", () => {
+    const updated = api.addRecord({ beginner: [42, 58] }, "beginner", 58);
+    equal(JSON.stringify(updated.beginner), JSON.stringify([42, 58, 58]), "duplicate records");
+  });
+
+  test("keeps only the fastest three success times", () => {
+    const slower = api.addRecord({ beginner: [40, 50, 60] }, "beginner", 70);
+    equal(JSON.stringify(slower.beginner), JSON.stringify([40, 50, 60]), "slower score");
+    const faster = api.addRecord(slower, "beginner", 30);
+    equal(JSON.stringify(faster.beginner), JSON.stringify([30, 40, 50]), "faster score");
+  });
+
+  test("persists independent record lists through injected storage", () => {
+    const values = {};
+    const storage = {
+      getItem(key) {
+        return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null;
+      },
+      setItem(key, value) {
+        values[key] = value;
+      }
+    };
+    const store = api.createRecordStore(storage);
+    store.record("beginner", 58);
+    store.record("beginner", 42);
+    store.record("intermediate", 135);
+    equal(JSON.stringify(store.get("beginner")), JSON.stringify([42, 58]), "beginner store");
+    equal(JSON.stringify(store.get("intermediate")), JSON.stringify([135]), "intermediate store");
+    equal(JSON.stringify(store.get("expert")), JSON.stringify([]), "expert store");
+    const reloaded = api.createRecordStore(storage);
+    equal(JSON.stringify(reloaded.get("beginner")), JSON.stringify([42, 58]), "reloaded records");
+  });
+
+  test("recovers malformed persisted data and keeps memory when storage fails", () => {
+    let repairedValue = null;
+    const malformedStore = api.createRecordStore({
+      getItem() { return "{not-json"; },
+      setItem(key, value) { repairedValue = value; }
+    });
+    equal(JSON.stringify(malformedStore.get("beginner")), JSON.stringify([]), "malformed data fallback");
+    malformedStore.record("beginner", 12);
+    assert(repairedValue.includes('"beginner":[12]'), "next write should repair malformed data");
+
+    const failingStore = api.createRecordStore({
+      getItem() { throw new Error("read blocked"); },
+      setItem() { throw new Error("write blocked"); }
+    });
+    failingStore.record("expert", 240);
+    equal(JSON.stringify(failingStore.get("expert")), JSON.stringify([240]), "memory fallback");
+  });
+
   test("formats elapsed seconds as MM:SS", () => {
     equal(api.formatTime(0), "00:00", "zero seconds");
     equal(api.formatTime(61), "01:01", "one minute and one second");
