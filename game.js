@@ -9,6 +9,11 @@
 
   const DIFFICULTIES = Object.freeze(Object.keys(PRESETS));
   const RECORDS_STORAGE_KEY = "neon-minesweeper.records.v1";
+  const DIFFICULTY_LABELS = Object.freeze({
+    beginner: "初级",
+    intermediate: "中级",
+    expert: "高级"
+  });
 
   function createEmptyRecords() {
     return {
@@ -323,6 +328,44 @@
     return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
   }
 
+  function describeRecords(difficulty, records) {
+    const normalized = normalizeRecords({ [difficulty]: records });
+    const label = DIFFICULTY_LABELS[difficulty] || difficulty;
+    return {
+      title: `${label} · 成功前三记录`,
+      times: (normalized[difficulty] || []).map(formatTime)
+    };
+  }
+
+  function resolveTerminalRecords(store, difficulty, status, seconds) {
+    if (status === "won") return store.record(difficulty, seconds);
+    if (status === "lost") return store.get(difficulty);
+    return null;
+  }
+
+  function renderRecordPanel({ panel, title, list, empty }, difficulty, records, visible) {
+    panel.hidden = !visible;
+    if (!visible) return;
+
+    const view = describeRecords(difficulty, records);
+    title.textContent = view.title;
+    list.replaceChildren();
+    view.times.forEach((time, index) => {
+      const item = document.createElement("li");
+      const rank = document.createElement("span");
+      const recordTime = document.createElement("strong");
+      rank.className = "record-rank";
+      rank.textContent = String(index + 1);
+      recordTime.className = "record-time";
+      recordTime.textContent = time;
+      item.append(rank, recordTime);
+      list.append(item);
+    });
+    const hasRecords = view.times.length > 0;
+    list.hidden = !hasRecords;
+    empty.hidden = hasRecords;
+  }
+
   function describeCell(cell, status) {
     if (status === "lost" && cell.flagged && !cell.mine) {
       return {
@@ -393,15 +436,31 @@
     const restart = document.querySelector("#restart");
     const statusText = document.querySelector("#status-text");
     const shell = document.querySelector("#game-shell");
+    const recordElements = {
+      panel: document.querySelector("#records-panel"),
+      title: document.querySelector("#records-title"),
+      list: document.querySelector("#records-list"),
+      empty: document.querySelector("#records-empty")
+    };
     const difficultyButtons = [...document.querySelectorAll("[data-difficulty]")];
     let difficulty = "beginner";
     let game;
+    let elapsedSeconds = 0;
+    let terminalRecords = [];
+    let storage = null;
+    try {
+      storage = window.localStorage;
+    } catch (error) {
+      storage = null;
+    }
+    const recordStore = createRecordStore(storage);
 
     const clock = createClock({
       now: () => Date.now(),
       setIntervalFn: (fn, delay) => window.setInterval(fn, delay),
       clearIntervalFn: (id) => window.clearInterval(id),
       onTick: (seconds) => {
+        elapsedSeconds = seconds;
         timer.textContent = formatTime(seconds);
       }
     });
@@ -435,17 +494,27 @@
         const classes = view.classes.join(" ");
         return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}" role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}">${view.text}</button>`;
       }).join("");
+      const terminal = game.status === "won" || game.status === "lost";
+      renderRecordPanel(recordElements, difficulty, terminalRecords, terminal);
     }
 
     function finishAction() {
       if (game.status === "won" || game.status === "lost") {
         clock.stop();
+        terminalRecords = resolveTerminalRecords(
+          recordStore,
+          difficulty,
+          game.status,
+          elapsedSeconds
+        );
       }
       render();
     }
 
     function newGame(nextDifficulty = difficulty) {
       clock.reset();
+      elapsedSeconds = 0;
+      terminalRecords = [];
       difficulty = nextDifficulty;
       game = new MinefieldGame(PRESETS[difficulty]);
       render();
@@ -489,6 +558,9 @@
     addRecord,
     createRecordStore,
     formatTime,
+    describeRecords,
+    resolveTerminalRecords,
+    renderRecordPanel,
     describeCell,
     createClock,
     initUI

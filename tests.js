@@ -202,6 +202,54 @@
     equal(JSON.stringify(failingStore.get("expert")), JSON.stringify([240]), "memory fallback");
   });
 
+  test("describes a difficulty record list with formatted times", () => {
+    const view = api.describeRecords("beginner", [61, 3]);
+    equal(view.title, "初级 · 成功前三记录", "record title");
+    equal(JSON.stringify(view.times), JSON.stringify(["00:03", "01:01"]), "formatted records");
+  });
+
+  test("records only wins and reads existing records after losses", () => {
+    const calls = [];
+    const store = {
+      get(difficulty) {
+        calls.push(["get", difficulty]);
+        return [30];
+      },
+      record(difficulty, seconds) {
+        calls.push(["record", difficulty, seconds]);
+        return [seconds];
+      }
+    };
+    equal(api.resolveTerminalRecords(store, "beginner", "ready", 0), null, "ready records");
+    equal(JSON.stringify(api.resolveTerminalRecords(store, "beginner", "lost", 45)), JSON.stringify([30]), "lost records");
+    equal(JSON.stringify(api.resolveTerminalRecords(store, "beginner", "won", 22)), JSON.stringify([22]), "won records");
+    equal(JSON.stringify(calls), JSON.stringify([
+      ["get", "beginner"],
+      ["record", "beginner", 22]
+    ]), "store calls");
+  });
+
+  if (typeof document !== "undefined") {
+    test("renders and hides the terminal record panel", () => {
+      const panel = document.createElement("section");
+      const title = document.createElement("h2");
+      const list = document.createElement("ol");
+      const empty = document.createElement("p");
+      const elements = { panel, title, list, empty };
+      api.renderRecordPanel(elements, "beginner", [61, 3], true);
+      assert(!panel.hidden, "visible panel");
+      equal(title.textContent, "初级 · 成功前三记录", "rendered title");
+      equal(list.children.length, 2, "rendered record rows");
+      equal(list.children[0].querySelector(".record-time").textContent, "00:03", "first record time");
+      assert(empty.hidden, "empty copy should be hidden");
+      api.renderRecordPanel(elements, "beginner", [], true);
+      assert(list.hidden, "empty record list should be hidden");
+      assert(!empty.hidden, "empty copy should be visible");
+      api.renderRecordPanel(elements, "beginner", [], false);
+      assert(panel.hidden, "hidden panel");
+    });
+  }
+
   test("formats elapsed seconds as MM:SS", () => {
     equal(api.formatTime(0), "00:00", "zero seconds");
     equal(api.formatTime(61), "01:01", "one minute and one second");
@@ -274,6 +322,23 @@
       assert(!/https?:\/\//.test(html + css), "application assets must not use the network");
       ["board", "mine-count", "timer", "restart", "status-text"].forEach((id) => {
         assert(html.includes(`id="${id}"`), `missing #${id}`);
+      });
+    });
+
+    test("ships record panel markup and neon styling", () => {
+      const html = readFile("index.html");
+      const css = readFile("styles.css");
+      ["records-panel", "records-title", "records-list", "records-empty"].forEach((id) => {
+        assert(html.includes(`id="${id}"`), `missing #${id}`);
+      });
+      [
+        ".records-panel",
+        ".records-list",
+        ".record-rank",
+        ".record-time",
+        ".records-empty"
+      ].forEach((selector) => {
+        assert(css.includes(selector), `missing selector ${selector}`);
       });
     });
 

@@ -40,6 +40,14 @@
     </section>
 
     <p class="status" id="status-text" aria-live="polite">点击任意格开始</p>
+    <section class="records-panel" id="records-panel" aria-live="polite" aria-labelledby="records-title" hidden>
+      <div class="records-heading">
+        <p class="records-eyebrow">LOCAL BEST</p>
+        <h2 id="records-title">初级 · 成功前三记录</h2>
+      </div>
+      <ol class="records-list" id="records-list"></ol>
+      <p class="records-empty" id="records-empty">暂无成功记录</p>
+    </section>
     <div class="board-viewport">
       <div class="board" id="board" role="grid" aria-label="扫雷棋盘"></div>
     </div>
