@@ -423,6 +423,49 @@
     });
   }
 
+  test("selects a deterministic candidate without mutating input", () => {
+    const candidates = [4, 9, 12];
+    equal(api.pickRandomCandidate(candidates, () => 0), 4, "first candidate");
+    equal(api.pickRandomCandidate(candidates, () => 0.999), 12, "last candidate");
+    equal(JSON.stringify(candidates), JSON.stringify([4, 9, 12]), "input unchanged");
+  });
+
+  test("manages two to six unique die candidates", () => {
+    const picker = api.createCandidatePicker({ random: () => 0.5 });
+    picker.start();
+    assert(picker.toggle(10), "first candidate");
+    assert(!picker.canRoll, "one candidate cannot roll");
+    assert(picker.toggle(11), "second candidate");
+    assert(picker.canRoll, "two candidates can roll");
+    [12, 13, 14, 15].forEach((index) => assert(picker.toggle(index), `candidate ${index}`));
+    assert(!picker.toggle(16), "seventh candidate rejected");
+    equal(picker.selected.length, 6, "candidate cap");
+    equal(picker.roll(), 13, "deterministic middle candidate");
+    equal(picker.resultPosition, 4, "one-based result position");
+    assert(picker.toggle(13), "selected candidate toggles off");
+    equal(picker.result, null, "selection change clears result");
+    picker.clear();
+    assert(!picker.active, "picker exits");
+    equal(picker.selected.length, 0, "picker clears candidates");
+  });
+
+  test("rejects invalid candidate rolls", () => {
+    let threw = false;
+    try {
+      api.pickRandomCandidate([1], () => 0);
+    } catch (error) {
+      threw = error instanceof RangeError;
+    }
+    assert(threw, "fewer than two candidates rejected");
+  });
+
+  test("accepts only hidden unflagged cells as die candidates", () => {
+    assert(api.isCandidateCell({ revealed: false, flagged: false }), "hidden cell");
+    assert(!api.isCandidateCell({ revealed: true, flagged: false }), "revealed cell");
+    assert(!api.isCandidateCell({ revealed: false, flagged: true }), "flagged cell");
+    assert(!api.isCandidateCell(null), "missing cell");
+  });
+
   test("formats elapsed seconds as MM:SS", () => {
     equal(api.formatTime(0), "00:00", "zero seconds");
     equal(api.formatTime(61), "01:01", "one minute and one second");

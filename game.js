@@ -92,6 +92,68 @@
     return { get, record };
   }
 
+  function isCandidateCell(cell) {
+    return Boolean(cell && !cell.revealed && !cell.flagged);
+  }
+
+  function pickRandomCandidate(candidates, random = Math.random) {
+    if (!Array.isArray(candidates)
+        || candidates.length < 2
+        || candidates.length > 6
+        || candidates.some((index) => !Number.isInteger(index))
+        || new Set(candidates).size !== candidates.length) {
+      throw new RangeError("Candidates must contain two to six unique indexes");
+    }
+    const value = Number(random());
+    if (!Number.isFinite(value) || value < 0 || value >= 1) {
+      throw new RangeError("Random value must be in [0, 1)");
+    }
+    return candidates[Math.floor(value * candidates.length)];
+  }
+
+  function createCandidatePicker(options = {}) {
+    const random = options.random || Math.random;
+    let active = false;
+    let selected = [];
+    let result = null;
+
+    return {
+      start() {
+        active = true;
+        selected = [];
+        result = null;
+      },
+      clear() {
+        active = false;
+        selected = [];
+        result = null;
+      },
+      toggle(index) {
+        if (!active || !Number.isInteger(index)) return false;
+        const position = selected.indexOf(index);
+        if (position >= 0) {
+          selected.splice(position, 1);
+          result = null;
+          return true;
+        }
+        if (selected.length >= 6) return false;
+        selected.push(index);
+        result = null;
+        return true;
+      },
+      roll() {
+        if (!active || selected.length < 2) return null;
+        result = pickRandomCandidate(selected, random);
+        return result;
+      },
+      get active() { return active; },
+      get selected() { return [...selected]; },
+      get result() { return result; },
+      get resultPosition() { return result === null ? 0 : selected.indexOf(result) + 1; },
+      get canRoll() { return active && selected.length >= 2; }
+    };
+  }
+
   function createCell() {
     return {
       mine: false,
@@ -638,6 +700,9 @@
     describeRecords,
     resolveTerminalRecords,
     renderRecordPanel,
+    isCandidateCell,
+    pickRandomCandidate,
+    createCandidatePicker,
     describeCell,
     createClock,
     initUI
