@@ -89,6 +89,126 @@
     );
   });
 
+  test("requires twenty operations including the mine hit before offering revival", () => {
+    const tooEarly = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    tooEarly.arm(0, 2);
+    for (let step = 0; step < 18; step += 1) tooEarly.toggleFlag(0, 1);
+    tooEarly.reveal(0, 0);
+    equal(tooEarly.status, "lost", "nineteenth operation loses");
+
+    const eligible = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    eligible.arm(0, 2);
+    for (let step = 0; step < 19; step += 1) eligible.toggleFlag(0, 1);
+    eligible.reveal(0, 0);
+    equal(eligible.status, "revive-pending", "twentieth operation waits");
+    equal(eligible.pendingMineIndex, 0, "pending mine index");
+    assert(eligible.getCell(0, 0).exploded, "pending mine highlighted");
+    assert(!eligible.getCell(0, 2).revealed, "other cells stay hidden");
+    assert(!eligible.toggleFlag(0, 1), "pending state locks flags");
+    assert(!eligible.reveal(0, 2), "pending state locks reveals");
+  });
+
+  test("revives to twenty operations ago without restoring the consumed chance", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(0, 2);
+    for (let step = 0; step < 19; step += 1) game.toggleFlag(0, 1);
+    game.reveal(0, 0);
+    assert(game.useRevive(), "revival accepted");
+    equal(game.status, "playing", "playing after revival");
+    equal(game.remainingRevives, 0, "chance consumed");
+    equal(game.history.length, 0, "twenty operations removed");
+    assert(!game.getCell(0, 0).revealed, "mine hidden again");
+    assert(!game.getCell(0, 1).flagged, "flag state restored");
+    assert(game.getCell(0, 0).mine, "mine layout retained");
+  });
+
+  test("declining revival completes the normal loss", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(0, 2);
+    for (let step = 0; step < 19; step += 1) game.toggleFlag(0, 1);
+    game.reveal(0, 0);
+    assert(game.declineRevive(), "decline accepted");
+    equal(game.status, "lost", "lost after decline");
+    equal(game.pendingMineIndex, null, "pending mine cleared");
+    assert(game.cells.filter((cell) => cell.mine).every((cell) => cell.revealed), "mines revealed");
+  });
+
+  test("supports two consecutive expert rollbacks and rejects a third hit", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 2 },
+      { fixedMines: [0] }
+    );
+    game.arm(0, 2);
+    for (let step = 0; step < 39; step += 1) game.toggleFlag(0, 1);
+    game.reveal(0, 0);
+    assert(game.useRevive(), "first expert revival");
+    equal(game.history.length, 20, "older twenty snapshots retained");
+    game.reveal(0, 0);
+    assert(game.useRevive(), "second expert revival");
+    equal(game.remainingRevives, 0, "expert chances consumed");
+    game.reveal(0, 0);
+    equal(game.status, "lost", "third mine loses");
+  });
+
+  test("rolls back a mine-triggering chord as one operation", () => {
+    const game = new api.MinefieldGame(
+      { rows: 4, cols: 4, mines: 2, revives: 2 },
+      { fixedMines: [0, 15] }
+    );
+    game.arm(3, 0);
+    game.reveal(1, 1);
+    game.toggleFlag(0, 1);
+    for (let step = 0; step < 19; step += 1) game.toggleFlag(3, 2);
+    game.reveal(1, 1);
+    equal(game.status, "revive-pending", "chord waits for revival");
+    assert(game.useRevive(), "chord revival");
+    assert(game.getCell(1, 1).revealed, "number remains revealed");
+    assert(game.getCell(0, 1).flagged, "setup flag remains");
+    assert(!game.getCell(3, 2).flagged, "nineteen toggles rolled back");
+  });
+
+  test("keeps the generated mine layout when rollback precedes the first reveal", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 4, mines: 2, revives: 1 },
+      { fixedMines: [0, 2] }
+    );
+    for (let step = 0; step < 19; step += 1) game.toggleFlag(0, 1);
+    game.reveal(0, 3);
+    game.reveal(0, 0);
+    assert(game.useRevive(), "rollback across first reveal");
+    assert(game.armed, "board stays armed");
+    equal(game.status, "playing", "timer-phase status retained");
+    assert(game.getCell(0, 0).mine && game.getCell(0, 2).mine, "mine layout retained");
+    assert(!game.getCell(0, 3).revealed, "first reveal rolled back");
+  });
+
+  test("reset clears revival history and restores the difficulty allowance", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(0, 2);
+    for (let step = 0; step < 19; step += 1) game.toggleFlag(0, 1);
+    game.reveal(0, 0);
+    game.useRevive();
+    game.reset();
+    equal(game.remainingRevives, 1, "revival allowance reset");
+    equal(game.history.length, 0, "history reset");
+    equal(game.pendingMineIndex, null, "pending mine reset");
+  });
+
   test("places the exact mine count without mining the first cell", () => {
     const game = new api.MinefieldGame(api.PRESETS.beginner, { random: () => 0 });
     game.arm(0, 0);

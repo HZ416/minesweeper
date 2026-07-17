@@ -125,6 +125,8 @@
       this.flagCount = 0;
       this.revealedSafeCount = 0;
       this.history = [];
+      this.remainingRevives = this.config.revives;
+      this.pendingMineIndex = null;
     }
 
     inBounds(row, col) {
@@ -267,7 +269,7 @@
       const snapshot = this.createSnapshot();
       this.rememberSnapshot(snapshot);
       if (cell.mine) {
-        this.loseAt(this.toIndex(row, col));
+        this.triggerMine(this.toIndex(row, col));
         return true;
       }
 
@@ -326,7 +328,7 @@
       this.rememberSnapshot(snapshot);
       const mineIndex = targets.find((index) => this.cells[index].mine);
       if (mineIndex !== undefined) {
-        this.loseAt(mineIndex);
+        this.triggerMine(mineIndex);
         return true;
       }
 
@@ -335,8 +337,46 @@
       return true;
     }
 
+    canRevive() {
+      return this.remainingRevives > 0
+        && this.history.length >= REVIVE_ROLLBACK_STEPS;
+    }
+
+    triggerMine(index) {
+      const mine = this.cells[index];
+      mine.revealed = true;
+      mine.exploded = true;
+      if (this.canRevive()) {
+        this.status = "revive-pending";
+        this.pendingMineIndex = index;
+        return;
+      }
+      this.loseAt(index);
+    }
+
+    useRevive() {
+      if (this.status !== "revive-pending" || !this.canRevive()) return false;
+      const restoreIndex = this.history.length - REVIVE_ROLLBACK_STEPS;
+      const snapshot = this.history[restoreIndex];
+      this.history.splice(restoreIndex);
+      this.restoreSnapshot(snapshot);
+      this.remainingRevives -= 1;
+      this.pendingMineIndex = null;
+      this.status = "playing";
+      return true;
+    }
+
+    declineRevive() {
+      if (this.status !== "revive-pending" || this.pendingMineIndex === null) return false;
+      const mineIndex = this.pendingMineIndex;
+      this.loseAt(mineIndex);
+      return true;
+    }
+
     loseAt(index) {
       this.status = "lost";
+      this.pendingMineIndex = null;
+      this.cells[index].revealed = true;
       this.cells[index].exploded = true;
       this.cells.forEach((cell) => {
         if (cell.mine) cell.revealed = true;
