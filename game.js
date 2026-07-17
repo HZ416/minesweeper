@@ -650,7 +650,7 @@
       return "点击任意格开始";
     }
 
-    function render() {
+    function render(focusCellIndex = null) {
       mineCount.textContent = String(game.remainingMines).padStart(2, "0");
       statusText.textContent = statusCopy();
       restart.textContent = game.status === "won"
@@ -681,9 +681,16 @@
         const candidateAttribute = candidatePosition > 0
           ? ` data-candidate-number="${candidatePosition}"`
           : "";
+        const pressedAttribute = picker.active && isCandidateCell(cell)
+          ? ` aria-pressed="${candidatePosition > 0}"`
+          : "";
         const candidateLabel = candidatePosition > 0 ? `，候选 ${candidatePosition}` : "";
-        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}"${candidateAttribute} role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}${candidateLabel}">${view.text}</button>`;
+        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}"${candidateAttribute}${pressedAttribute} role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}${candidateLabel}">${view.text}</button>`;
       }).join("");
+      if (focusCellIndex !== null) {
+        const { row, col } = game.fromIndex(focusCellIndex);
+        board.querySelector(`[data-cell][data-row="${row}"][data-col="${col}"]`).focus();
+      }
       renderRecordPanel(recordElements, difficulty, displayedRecords);
       renderToolPanel(toolElements, game, picker);
     }
@@ -720,8 +727,9 @@
       if (picker.active) {
         const cell = game.getCell(row, col);
         if (isCandidateCell(cell)) {
-          picker.toggle(game.toIndex(row, col));
-          render();
+          const cellIndex = game.toIndex(row, col);
+          picker.toggle(cellIndex);
+          render(cellIndex);
         }
         return;
       }

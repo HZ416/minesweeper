@@ -20,7 +20,6 @@
 
 body {
   margin: 0;
-  min-width: 760px;
   min-height: 100vh;
   color: var(--ink);
   background:

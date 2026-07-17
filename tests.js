@@ -403,6 +403,36 @@
   });
 
   if (typeof document !== "undefined") {
+    function createUIFixture() {
+      const fixture = document.createElement("div");
+      fixture.innerHTML = `
+        <main id="game-shell">
+          <strong id="mine-count"></strong>
+          <strong id="timer"></strong>
+          <button id="restart" type="button"></button>
+          <p id="status-text"></p>
+          <section id="records-panel">
+            <h2 id="records-title"></h2>
+            <ol id="records-list"></ol>
+            <p id="records-empty"></p>
+          </section>
+          <div id="board"></div>
+          <strong id="revive-count"></strong>
+          <p id="revive-copy"></p>
+          <div id="revive-actions"></div>
+          <button id="use-revive" type="button"></button>
+          <button id="decline-revive" type="button"></button>
+          <button id="dice-select" type="button"></button>
+          <button id="dice-roll" type="button"></button>
+          <button id="dice-exit" type="button"></button>
+          <p id="dice-copy"></p>
+          <p id="dice-result"></p>
+        </main>`;
+      document.body.append(fixture);
+      api.initUI();
+      return fixture;
+    }
+
     test("always renders the current difficulty record panel", () => {
       const panel = document.createElement("section");
       panel.hidden = true;
@@ -446,6 +476,34 @@
       assert(!elements.reviveActions.hidden, "revival actions visible");
       assert(elements.diceSelect.disabled, "die disabled while pending");
       equal(elements.diceResult.textContent, "骰子选中第 1 格，仅供决策", "die result");
+    });
+
+    test("exposes die candidate cells as pressed-state toggles", () => {
+      const fixture = createUIFixture();
+      try {
+        document.querySelector("#dice-select").click();
+        const cell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        equal(cell.getAttribute("aria-pressed"), "false", "unselected candidate state");
+        cell.click();
+        const selectedCell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        equal(selectedCell.getAttribute("aria-pressed"), "true", "selected candidate state");
+      } finally {
+        fixture.remove();
+      }
+    });
+
+    test("keeps focus on a candidate cell after activating it", () => {
+      const fixture = createUIFixture();
+      try {
+        document.querySelector("#dice-select").click();
+        const cell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        cell.focus();
+        cell.click();
+        const selectedCell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        assert(document.activeElement === selectedCell, "activated candidate retains focus");
+      } finally {
+        fixture.remove();
+      }
     });
   }
 
@@ -582,6 +640,10 @@
       ].forEach((selector) => {
         assert(css.includes(selector), `missing selector ${selector}`);
       });
+      assert(
+        !/id="records-panel"[^>]*aria-live/.test(html),
+        "unchanged record rows must not be a live region"
+      );
     });
 
     test("ships the revival and decision-die tool rail", () => {
@@ -616,6 +678,7 @@
       ["--violet", "--cyan", "--pink", "--columns"].forEach((token) => {
         assert(css.includes(token), `missing visual token ${token}`);
       });
+      assert(!css.includes("min-width: 760px"), "page must not force sub-760px overflow");
     });
   }
 
