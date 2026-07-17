@@ -1,10 +1,11 @@
 (function defineMinesweeper(global) {
   "use strict";
 
+  const REVIVE_ROLLBACK_STEPS = 20;
   const PRESETS = Object.freeze({
-    beginner: Object.freeze({ rows: 9, cols: 9, mines: 10 }),
-    intermediate: Object.freeze({ rows: 16, cols: 16, mines: 40 }),
-    expert: Object.freeze({ rows: 16, cols: 30, mines: 99 })
+    beginner: Object.freeze({ rows: 9, cols: 9, mines: 10, revives: 0 }),
+    intermediate: Object.freeze({ rows: 16, cols: 16, mines: 40, revives: 1 }),
+    expert: Object.freeze({ rows: 16, cols: 30, mines: 99, revives: 2 })
   });
 
   const DIFFICULTIES = Object.freeze(Object.keys(PRESETS));
@@ -103,16 +104,17 @@
 
   class MinefieldGame {
     constructor(config, options = {}) {
-      const { rows, cols, mines } = config;
-      if (![rows, cols, mines].every(Number.isInteger)) {
+      const { rows, cols, mines, revives = 0 } = config;
+      if (![rows, cols, mines, revives].every(Number.isInteger)) {
         throw new TypeError("Board values must be integers");
       }
-      if (rows < 1 || cols < 1 || mines < 1 || mines >= rows * cols) {
+      if (rows < 1 || cols < 1 || mines < 1 || mines >= rows * cols || revives < 0) {
         throw new RangeError("Invalid board configuration");
       }
-      this.config = Object.freeze({ rows, cols, mines });
+      this.config = Object.freeze({ rows, cols, mines, revives });
       this.random = options.random || Math.random;
       this.fixedMines = options.fixedMines || null;
+      this.historyLimit = revives * REVIVE_ROLLBACK_STEPS;
       this.reset();
     }
 
@@ -122,6 +124,7 @@
       this.armed = false;
       this.flagCount = 0;
       this.revealedSafeCount = 0;
+      this.history = [];
     }
 
     inBounds(row, col) {
@@ -207,25 +210,52 @@
       return this.config.mines - this.flagCount;
     }
 
+    createSnapshot() {
+      return {
+        cells: this.cells.map((cell) => ({
+          revealed: cell.revealed,
+          flagged: cell.flagged,
+          exploded: cell.exploded
+        })),
+        flagCount: this.flagCount,
+        revealedSafeCount: this.revealedSafeCount
+      };
+    }
+
+    rememberSnapshot(snapshot) {
+      if (this.historyLimit === 0) return;
+      this.history.push(snapshot);
+      if (this.history.length > this.historyLimit) {
+        this.history.splice(0, this.history.length - this.historyLimit);
+      }
+    }
+
+    restoreSnapshot(snapshot) {
+      snapshot.cells.forEach((saved, index) => {
+        this.cells[index].revealed = saved.revealed;
+        this.cells[index].flagged = saved.flagged;
+        this.cells[index].exploded = saved.exploded;
+      });
+      this.flagCount = snapshot.flagCount;
+      this.revealedSafeCount = snapshot.revealedSafeCount;
+    }
+
     toggleFlag(row, col) {
-      if (this.status === "won" || this.status === "lost") return false;
+      if (this.status !== "ready" && this.status !== "playing") return false;
       const cell = this.getCell(row, col);
       if (!cell || cell.revealed) return false;
 
-      if (cell.flagged) {
-        cell.flagged = false;
-        this.flagCount -= 1;
-        return true;
-      }
-
-      if (this.flagCount >= this.config.mines) return false;
-      cell.flagged = true;
-      this.flagCount += 1;
+      if (!cell.flagged && this.flagCount >= this.config.mines) return false;
+      const snapshot = this.createSnapshot();
+      cell.flagged = !cell.flagged;
+      this.flagCount += cell.flagged ? 1 : -1;
+      this.rememberSnapshot(snapshot);
       return true;
     }
 
     reveal(row, col) {
-      if (!this.inBounds(row, col) || this.status === "won" || this.status === "lost") {
+      if (!this.inBounds(row, col)
+          || (this.status !== "ready" && this.status !== "playing")) {
         return false;
       }
 
@@ -234,6 +264,8 @@
       if (!this.armed) this.arm(row, col);
       if (cell.revealed) return this.chord(row, col);
 
+      const snapshot = this.createSnapshot();
+      this.rememberSnapshot(snapshot);
       if (cell.mine) {
         this.loseAt(this.toIndex(row, col));
         return true;
@@ -288,6 +320,10 @@
         const neighbor = this.cells[index];
         return !neighbor.flagged && !neighbor.revealed;
       });
+      if (targets.length === 0) return false;
+
+      const snapshot = this.createSnapshot();
+      this.rememberSnapshot(snapshot);
       const mineIndex = targets.find((index) => this.cells[index].mine);
       if (mineIndex !== undefined) {
         this.loseAt(mineIndex);
@@ -296,7 +332,7 @@
 
       targets.forEach((index) => this.revealSafeArea(index));
       this.checkWin();
-      return targets.length > 0;
+      return true;
     }
 
     loseAt(index) {
@@ -551,6 +587,7 @@
   }
 
   global.Minesweeper = {
+    REVIVE_ROLLBACK_STEPS,
     PRESETS,
     RECORDS_STORAGE_KEY,
     MinefieldGame,

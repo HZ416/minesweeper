@@ -36,6 +36,59 @@
     equal(api.PRESETS.expert.mines, 99, "expert mines");
   });
 
+  test("defines revival counts and bounded history for every difficulty", () => {
+    equal(api.REVIVE_ROLLBACK_STEPS, 20, "rollback size");
+    equal(api.PRESETS.beginner.revives, 0, "beginner revivals");
+    equal(api.PRESETS.intermediate.revives, 1, "intermediate revivals");
+    equal(api.PRESETS.expert.revives, 2, "expert revivals");
+    equal(new api.MinefieldGame(api.PRESETS.beginner).historyLimit, 0, "beginner history");
+    equal(new api.MinefieldGame(api.PRESETS.intermediate).historyLimit, 20, "intermediate history");
+    equal(new api.MinefieldGame(api.PRESETS.expert).historyLimit, 40, "expert history");
+  });
+
+  test("records only effective board operations", () => {
+    const game = new api.MinefieldGame(
+      { rows: 2, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    game.arm(1, 2);
+    assert(!game.reveal(-1, 0), "invalid reveal");
+    equal(game.history.length, 0, "invalid reveal history");
+    assert(game.toggleFlag(0, 1), "place flag");
+    assert(game.toggleFlag(0, 1), "remove flag");
+    assert(game.reveal(0, 1), "reveal number");
+    equal(game.history.length, 3, "three effective operations");
+    assert(!game.reveal(0, 1), "ineffective chord");
+    equal(game.history.length, 3, "ineffective chord history");
+  });
+
+  test("caps history without changing the newest snapshots", () => {
+    const game = new api.MinefieldGame(
+      { rows: 1, cols: 3, mines: 1, revives: 2 },
+      { fixedMines: [0] }
+    );
+    game.arm(0, 2);
+    for (let step = 0; step < 45; step += 1) {
+      assert(game.toggleFlag(0, 1), `toggle ${step + 1}`);
+    }
+    equal(game.history.length, 40, "expert history cap");
+    equal(game.history[39].cells[1].flagged, false, "newest pre-operation snapshot");
+  });
+
+  test("stores one snapshot for an entire flood reveal", () => {
+    const game = new api.MinefieldGame(
+      { rows: 3, cols: 3, mines: 1, revives: 1 },
+      { fixedMines: [0] }
+    );
+    game.reveal(2, 2);
+    equal(game.history.length, 1, "flood history count");
+    assert(game.armed, "board armed before snapshot is used");
+    assert(
+      game.history[0].cells.every((cell) => !cell.revealed),
+      "snapshot precedes the flood"
+    );
+  });
+
   test("places the exact mine count without mining the first cell", () => {
     const game = new api.MinefieldGame(api.PRESETS.beginner, { random: () => 0 });
     game.arm(0, 0);
