@@ -681,15 +681,19 @@
         const candidateAttribute = candidatePosition > 0
           ? ` data-candidate-number="${candidatePosition}"`
           : "";
-        const pressedAttribute = picker.active && isCandidateCell(cell)
-          ? ` aria-pressed="${candidatePosition > 0}"`
+        const selectedAttribute = picker.active && isCandidateCell(cell)
+          ? ` aria-selected="${candidatePosition > 0}"`
+          : "";
+        const disabledAttribute = game.status === "revive-pending"
+          ? ' disabled tabindex="-1"'
           : "";
         const candidateLabel = candidatePosition > 0 ? `，候选 ${candidatePosition}` : "";
-        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}"${candidateAttribute}${pressedAttribute} role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}${candidateLabel}">${view.text}</button>`;
+        return `<button type="button" class="cell ${classes}" data-cell data-row="${row}" data-col="${col}"${candidateAttribute}${selectedAttribute}${disabledAttribute} role="gridcell" aria-label="第 ${row + 1} 行第 ${col + 1} 列，${view.label}${candidateLabel}">${view.text}</button>`;
       }).join("");
       if (focusCellIndex !== null) {
         const { row, col } = game.fromIndex(focusCellIndex);
-        board.querySelector(`[data-cell][data-row="${row}"][data-col="${col}"]`).focus();
+        const focusCell = board.querySelector(`[data-cell][data-row="${row}"][data-col="${col}"]`);
+        if (focusCell) focusCell.focus();
       }
       renderRecordPanel(recordElements, difficulty, displayedRecords);
       renderToolPanel(toolElements, game, picker);
@@ -706,6 +710,7 @@
         );
       }
       render();
+      if (game.status === "revive-pending") useRevive.focus();
     }
 
     function newGame(nextDifficulty = difficulty) {
@@ -774,15 +779,17 @@
       render();
     });
     useRevive.addEventListener("click", () => {
+      const restoredCellIndex = game.pendingMineIndex;
       if (game.useRevive()) {
         picker.clear();
-        render();
+        render(restoredCellIndex);
       }
     });
     declineRevive.addEventListener("click", () => {
       if (game.declineRevive()) {
         picker.clear();
         finishAction();
+        restart.focus();
       }
     });
 

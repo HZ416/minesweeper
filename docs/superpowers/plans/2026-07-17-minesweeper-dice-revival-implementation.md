@@ -1259,7 +1259,7 @@ Expected: the share directory contains exactly the refreshed three production fi
 - [ ] **Step 6: Rebuild the ZIP without temporary or record data**
 
 ```bash
-ditto -c -k --sequesterRsrc --keepParent /Users/zhuhanming/霓虹扫雷-分享版 /Users/zhuhanming/霓虹扫雷-分享版.zip
+ditto -c -k --norsrc --keepParent /Users/zhuhanming/霓虹扫雷-分享版 /Users/zhuhanming/霓虹扫雷-分享版.zip
 ```
 
 Expected: the ZIP contains one top-level share folder and exactly `index.html`, `styles.css`, and `game.js` beneath it.

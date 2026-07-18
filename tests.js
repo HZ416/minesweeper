@@ -407,6 +407,11 @@
       const fixture = document.createElement("div");
       fixture.innerHTML = `
         <main id="game-shell">
+          <nav>
+            <button type="button" data-difficulty="beginner"></button>
+            <button type="button" data-difficulty="intermediate"></button>
+            <button type="button" data-difficulty="expert"></button>
+          </nav>
           <strong id="mine-count"></strong>
           <strong id="timer"></strong>
           <button id="restart" type="button"></button>
@@ -431,6 +436,27 @@
       document.body.append(fixture);
       api.initUI();
       return fixture;
+    }
+
+    function enterRevivePending(fixture) {
+      const originalRandom = Math.random;
+      Math.random = () => 0;
+      try {
+        fixture.querySelector('[data-difficulty="intermediate"]').click();
+      } finally {
+        Math.random = originalRandom;
+      }
+
+      fixture.querySelector('[data-cell][data-row="0"][data-col="0"]').click();
+      for (let step = 0; step < 18; step += 1) {
+        const flagCell = fixture.querySelector('[data-cell][data-row="0"][data-col="1"]');
+        flagCell.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true
+        }));
+      }
+      fixture.querySelector('[data-cell][data-row="0"][data-col="2"]').click();
+      equal(fixture.querySelector("#game-shell").dataset.state, "revive-pending", "pending state");
     }
 
     test("always renders the current difficulty record panel", () => {
@@ -478,15 +504,16 @@
       equal(elements.diceResult.textContent, "骰子选中第 1 格，仅供决策", "die result");
     });
 
-    test("exposes die candidate cells as pressed-state toggles", () => {
+    test("exposes die candidate grid cells with a supported selection state", () => {
       const fixture = createUIFixture();
       try {
-        document.querySelector("#dice-select").click();
-        const cell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
-        equal(cell.getAttribute("aria-pressed"), "false", "unselected candidate state");
+        fixture.querySelector("#dice-select").click();
+        const cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        equal(cell.getAttribute("aria-selected"), "false", "unselected candidate state");
+        assert(!cell.hasAttribute("aria-pressed"), "grid cell does not expose button pressed state");
         cell.click();
-        const selectedCell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
-        equal(selectedCell.getAttribute("aria-pressed"), "true", "selected candidate state");
+        const selectedCell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        equal(selectedCell.getAttribute("aria-selected"), "true", "selected candidate state");
       } finally {
         fixture.remove();
       }
@@ -495,12 +522,52 @@
     test("keeps focus on a candidate cell after activating it", () => {
       const fixture = createUIFixture();
       try {
-        document.querySelector("#dice-select").click();
-        const cell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        fixture.querySelector("#dice-select").click();
+        const cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
         cell.focus();
         cell.click();
-        const selectedCell = document.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        const selectedCell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
         assert(document.activeElement === selectedCell, "activated candidate retains focus");
+      } finally {
+        fixture.remove();
+      }
+    });
+
+    test("moves focus to revival and removes pending board cells from the tab order", () => {
+      const fixture = createUIFixture();
+      try {
+        enterRevivePending(fixture);
+        assert(document.activeElement === fixture.querySelector("#use-revive"), "revival receives focus");
+        const cells = [...fixture.querySelectorAll("[data-cell]")];
+        assert(cells.length > 0, "board cells rendered");
+        assert(cells.every((cell) => cell.disabled), "pending board cells disabled");
+        assert(cells.every((cell) => cell.tabIndex === -1), "pending board cells not tabbable");
+      } finally {
+        fixture.remove();
+      }
+    });
+
+    test("returns focus to the restored mine cell after revival", () => {
+      const fixture = createUIFixture();
+      try {
+        enterRevivePending(fixture);
+        fixture.querySelector("#use-revive").click();
+        const restoredCell = fixture.querySelector('[data-cell][data-row="0"][data-col="2"]');
+        equal(fixture.querySelector("#game-shell").dataset.state, "playing", "playing state restored");
+        assert(!restoredCell.disabled, "restored cell enabled");
+        assert(document.activeElement === restoredCell, "restored cell receives focus");
+      } finally {
+        fixture.remove();
+      }
+    });
+
+    test("moves focus to restart after declining revival", () => {
+      const fixture = createUIFixture();
+      try {
+        enterRevivePending(fixture);
+        fixture.querySelector("#decline-revive").click();
+        equal(fixture.querySelector("#game-shell").dataset.state, "lost", "decline completes loss");
+        assert(document.activeElement === fixture.querySelector("#restart"), "restart receives focus");
       } finally {
         fixture.remove();
       }
@@ -533,14 +600,37 @@
     equal(picker.selected.length, 0, "picker clears candidates");
   });
 
-  test("rejects invalid candidate rolls", () => {
-    let threw = false;
-    try {
-      api.pickRandomCandidate([1], () => 0);
-    } catch (error) {
-      threw = error instanceof RangeError;
-    }
-    assert(threw, "fewer than two candidates rejected");
+  test("rejects invalid candidate lists", () => {
+    [
+      { name: "fewer than two candidates", candidates: [1] },
+      { name: "more than six candidates", candidates: [0, 1, 2, 3, 4, 5, 6] },
+      { name: "duplicate indexes", candidates: [2, 2] },
+      { name: "fractional indexes", candidates: [2, 3.5] }
+    ].forEach(({ name, candidates }) => {
+      let threw = false;
+      try {
+        api.pickRandomCandidate(candidates, () => 0);
+      } catch (error) {
+        threw = error instanceof RangeError;
+      }
+      assert(threw, `${name} rejected`);
+    });
+  });
+
+  test("rejects random values outside the unit interval", () => {
+    [
+      { name: "NaN", value: NaN },
+      { name: "negative", value: -0.01 },
+      { name: "one", value: 1 }
+    ].forEach(({ name, value }) => {
+      let threw = false;
+      try {
+        api.pickRandomCandidate([4, 9], () => value);
+      } catch (error) {
+        threw = error instanceof RangeError;
+      }
+      assert(threw, `${name} random value rejected`);
+    });
   });
 
   test("accepts only hidden unflagged cells as die candidates", () => {
@@ -659,6 +749,15 @@
         ".play-area", ".tool-rail", ".tool-card", ".revive-actions",
         ".cell.dice-candidate", ".cell.dice-picked", '[data-state="revive-pending"]'
       ].forEach((selector) => assert(css.includes(selector), `missing selector ${selector}`));
+    });
+
+    test("documents a resource-fork-free exact share archive", () => {
+      const plan = readFile("docs/superpowers/plans/2026-07-17-minesweeper-dice-revival-implementation.md");
+      assert(
+        plan.includes("ditto -c -k --norsrc --keepParent /Users/zhuhanming/霓虹扫雷-分享版 /Users/zhuhanming/霓虹扫雷-分享版.zip"),
+        "share archive command must suppress resource forks"
+      );
+      assert(!plan.includes("--sequesterRsrc"), "share archive command must not sequester resource forks");
     });
 
     test("defines every neon game-state selector", () => {
