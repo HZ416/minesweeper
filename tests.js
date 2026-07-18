@@ -529,12 +529,16 @@
         fixture.querySelector('[data-row="0"][data-col="1"]').click();
         fixture.querySelector("#dice-roll").click();
 
-        const picked = fixture.querySelector(".cell.dice-picked");
-        assert(picked, "one picked cell rendered");
+        const pickedCells = fixture.querySelectorAll(".cell.dice-picked");
+        equal(pickedCells.length, 1, "exactly one picked cell rendered");
+        const picked = pickedCells[0];
         const pickedStyle = getComputedStyle(picked);
         equal(pickedStyle.backgroundColor, "rgb(76, 69, 96)", "picked background wins cascade");
         equal(pickedStyle.borderColor, "rgb(248, 214, 92)", "picked yellow border wins cascade");
-        assert(pickedStyle.boxShadow.includes("248, 214, 92"), "picked yellow glow wins cascade");
+        assert(
+          pickedStyle.boxShadow.includes("rgba(248, 214, 92, 0.4) 0px 0px 20px"),
+          "picked outer 20px yellow glow wins cascade"
+        );
 
         picked.click();
         assert(!fixture.querySelector(".cell.dice-picked"), "deselecting picked cell clears highlight");
@@ -563,6 +567,96 @@
         const selectedCell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
         assert(document.activeElement === selectedCell, "activated candidate retains focus");
       } finally {
+        fixture.remove();
+      }
+    });
+
+    test("keeps focus on an ordinary cell after revealing it", () => {
+      const originalRandom = Math.random;
+      Math.random = () => 0;
+      const fixture = createUIFixture();
+      try {
+        const cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        cell.focus();
+        cell.click();
+        const revealedCell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        equal(fixture.querySelector("#game-shell").dataset.state, "playing", "reveal stays nonterminal");
+        assert(revealedCell.classList.contains("revealed"), "cell was effectively revealed");
+        assert(document.activeElement === revealedCell, "revealed cell retains focus");
+      } finally {
+        Math.random = originalRandom;
+        fixture.remove();
+      }
+    });
+
+    test("keeps focus on an ordinary cell after flagging and unflagging it", () => {
+      const fixture = createUIFixture();
+      try {
+        let cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        cell.focus();
+        cell.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true
+        }));
+        cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        assert(cell.classList.contains("flagged"), "cell was flagged");
+        assert(document.activeElement === cell, "flagged cell retains focus");
+
+        cell.dispatchEvent(new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true
+        }));
+        cell = fixture.querySelector('[data-cell][data-row="0"][data-col="0"]');
+        assert(!cell.classList.contains("flagged"), "cell was unflagged");
+        assert(document.activeElement === cell, "unflagged cell retains focus");
+      } finally {
+        fixture.remove();
+      }
+    });
+
+    test("moves focus to restart and disables cells after a direct loss", () => {
+      const originalRandom = Math.random;
+      Math.random = () => 0;
+      const fixture = createUIFixture();
+      try {
+        fixture.querySelector('[data-cell][data-row="0"][data-col="0"]').click();
+        const mine = fixture.querySelector('[data-cell][data-row="0"][data-col="2"]');
+        mine.focus();
+        mine.click();
+
+        equal(fixture.querySelector("#game-shell").dataset.state, "lost", "direct mine completes loss");
+        assert(document.activeElement === fixture.querySelector("#restart"), "restart receives loss focus");
+        const cells = [...fixture.querySelectorAll("[data-cell]")];
+        assert(cells.every((cell) => cell.disabled), "lost board cells disabled");
+        assert(cells.every((cell) => cell.tabIndex === -1), "lost board cells not tabbable");
+      } finally {
+        Math.random = originalRandom;
+        fixture.remove();
+      }
+    });
+
+    test("moves focus to restart and disables cells after a direct win", () => {
+      const originalRandom = Math.random;
+      Math.random = () => 0;
+      const fixture = createUIFixture();
+      try {
+        const probe = new api.MinefieldGame(api.PRESETS.beginner, { random: () => 0 });
+        probe.arm(0, 0);
+        fixture.querySelector('[data-cell][data-row="0"][data-col="0"]').click();
+        for (let index = 0; index < probe.cells.length; index += 1) {
+          if (probe.cells[index].mine) continue;
+          const { row, col } = probe.fromIndex(index);
+          const cell = fixture.querySelector(`[data-cell][data-row="${row}"][data-col="${col}"]`);
+          if (!cell.classList.contains("revealed")) cell.click();
+        }
+
+        equal(fixture.querySelector("#game-shell").dataset.state, "won", "safe cells complete win");
+        assert(document.activeElement === fixture.querySelector("#restart"), "restart receives win focus");
+        const cells = [...fixture.querySelectorAll("[data-cell]")];
+        assert(cells.every((cell) => cell.disabled), "won board cells disabled");
+        assert(cells.every((cell) => cell.tabIndex === -1), "won board cells not tabbable");
+      } finally {
+        Math.random = originalRandom;
         fixture.remove();
       }
     });

@@ -685,6 +685,8 @@
           ? ` aria-selected="${candidatePosition > 0}"`
           : "";
         const disabledAttribute = game.status === "revive-pending"
+          || game.status === "won"
+          || game.status === "lost"
           ? ' disabled tabindex="-1"'
           : "";
         const candidateLabel = candidatePosition > 0 ? `，候选 ${candidatePosition}` : "";
@@ -699,8 +701,9 @@
       renderToolPanel(toolElements, game, picker);
     }
 
-    function finishAction() {
-      if (game.status === "won" || game.status === "lost") {
+    function finishAction(focusCellIndex = null) {
+      const terminal = game.status === "won" || game.status === "lost";
+      if (terminal) {
         clock.stop();
         displayedRecords = resolveTerminalRecords(
           recordStore,
@@ -709,8 +712,9 @@
           elapsedSeconds
         );
       }
-      render();
-      if (game.status === "revive-pending") useRevive.focus();
+      render(game.status === "playing" ? focusCellIndex : null);
+      if (terminal) restart.focus();
+      else if (game.status === "revive-pending") useRevive.focus();
     }
 
     function newGame(nextDifficulty = difficulty) {
@@ -744,7 +748,7 @@
       if (changed && wasReady && game.status !== "ready") clock.start();
       if (changed) {
         picker.clear();
-        finishAction();
+        finishAction(game.toIndex(row, col));
       }
     });
 
@@ -758,7 +762,7 @@
       const col = Number(target.dataset.col);
       if (game.toggleFlag(row, col)) {
         picker.clear();
-        render();
+        render(game.toIndex(row, col));
       }
     });
 
