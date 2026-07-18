@@ -519,6 +519,40 @@
       }
     });
 
+    test("visually highlights only the active die result", () => {
+      const originalRandom = Math.random;
+      Math.random = () => 0;
+      const fixture = createUIFixture();
+      try {
+        fixture.querySelector("#dice-select").click();
+        fixture.querySelector('[data-row="0"][data-col="0"]').click();
+        fixture.querySelector('[data-row="0"][data-col="1"]').click();
+        fixture.querySelector("#dice-roll").click();
+
+        const picked = fixture.querySelector(".cell.dice-picked");
+        assert(picked, "one picked cell rendered");
+        const pickedStyle = getComputedStyle(picked);
+        equal(pickedStyle.backgroundColor, "rgb(76, 69, 96)", "picked background wins cascade");
+        equal(pickedStyle.borderColor, "rgb(248, 214, 92)", "picked yellow border wins cascade");
+        assert(pickedStyle.boxShadow.includes("248, 214, 92"), "picked yellow glow wins cascade");
+
+        picked.click();
+        assert(!fixture.querySelector(".cell.dice-picked"), "deselecting picked cell clears highlight");
+        equal(fixture.querySelector("#dice-result").textContent, "等待摇骰", "deselect clears result copy");
+
+        fixture.querySelector('[data-row="0"][data-col="0"]').click();
+        fixture.querySelector("#dice-roll").click();
+        assert(fixture.querySelector(".cell.dice-picked"), "picked highlight can render again");
+        fixture.querySelector("#dice-exit").click();
+        assert(!fixture.querySelector(".cell.dice-picked"), "exit clears picked highlight");
+        assert(!fixture.querySelector(".cell.dice-candidate"), "exit clears candidates");
+        equal(fixture.querySelector("#dice-result").textContent, "尚未选择", "exit clears result copy");
+      } finally {
+        Math.random = originalRandom;
+        fixture.remove();
+      }
+    });
+
     test("keeps focus on a candidate cell after activating it", () => {
       const fixture = createUIFixture();
       try {
@@ -747,7 +781,7 @@
       assert(!/id="records-panel"[^>]*hidden/.test(html), "records panel must be visible by default");
       [
         ".play-area", ".tool-rail", ".tool-card", ".revive-actions",
-        ".cell.dice-candidate", ".cell.dice-picked", '[data-state="revive-pending"]'
+        ".cell.hidden.dice-candidate", ".cell.hidden.dice-picked", '[data-state="revive-pending"]'
       ].forEach((selector) => assert(css.includes(selector), `missing selector ${selector}`));
     });
 

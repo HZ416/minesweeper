@@ -334,28 +334,6 @@ button {
   filter: brightness(1.08);
 }
 
-.cell.dice-candidate {
-  position: relative;
-  border-color: var(--violet);
-  box-shadow: inset 0 0 0 1px rgba(128, 93, 255, 0.65), 0 0 14px rgba(128, 93, 255, 0.3);
-}
-
-.cell.dice-candidate::after {
-  content: attr(data-candidate-number);
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  color: #fff;
-  font-size: 9px;
-  line-height: 1;
-}
-
-.cell.dice-picked {
-  border-color: var(--yellow);
-  background: #4c4560;
-  box-shadow: inset 0 0 0 2px rgba(248, 214, 92, 0.72), 0 0 20px rgba(248, 214, 92, 0.4);
-}
-
 [data-state="revive-pending"] .status,
 [data-state="revive-pending"] .revive-card {
   color: var(--yellow);
@@ -466,6 +444,28 @@ button {
 .cell.number-6 { color: #57dce7; }
 .cell.number-7 { color: #f5f3ff; }
 .cell.number-8 { color: #a9a5bd; }
+
+.cell.hidden.dice-candidate {
+  position: relative;
+  border-color: var(--violet);
+  box-shadow: inset 0 0 0 1px rgba(128, 93, 255, 0.65), 0 0 14px rgba(128, 93, 255, 0.3);
+}
+
+.cell.hidden.dice-candidate::after {
+  content: attr(data-candidate-number);
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.cell.hidden.dice-picked {
+  border-color: var(--yellow);
+  background: #4c4560;
+  box-shadow: inset 0 0 0 2px rgba(248, 214, 92, 0.72), 0 0 20px rgba(248, 214, 92, 0.4);
+}
 
 [data-state="won"] .status {
   color: var(--cyan);
